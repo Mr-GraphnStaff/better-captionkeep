@@ -1,13 +1,13 @@
 # Versions, downloads and known limitations
 
-Updated November 21, 2026. Extension and Windows Administrator Setup versions are separate. Check the version actually installed in your browser and the full installer release tag.
+Updated December 11, 2026. Extension and Windows Administrator Setup versions are separate. Check the version actually installed in your browser and the full installer release tag.
 
 | Component | Available release / last verified status | Download or details |
 | --- | --- | --- |
 | Browser extension | **6.0.3** published on GitHub | [6.0.3 release](https://github.com/Mr-GraphnStaff/better-captionkeep/releases/tag/v6.0.3) |
 | Windows Administrator Setup | **6.0.3-r2**, signed Windows x64 installer; executable filename retains 6.0.3 | [Signed r2 release](https://github.com/Mr-GraphnStaff/better-captionkeep/releases/tag/admin-setup-v6.0.3-r2) |
-| Chrome Web Store | **6.0.3** publicly listed and served by the Store, verified November 21. The reported installation remains enabled and its popup opens despite a metadata warning; complete installed-upgrade, capture and import acceptance remain unverified. | [Chrome listing](https://chromewebstore.google.com/detail/better-captionkeep/nabjdlnkkaonnbnimnmnhjcbigceebml) |
-| Microsoft Edge Add-ons | 6.0.0 was the last verified live baseline. The corrected 6.0.3 submission was last verified In review on November 20. Current public approval has not been independently confirmed. | [Edge listing](https://microsoftedge.microsoft.com/addons/detail/better-captionkeep/edefcbdhahfolgkoamkbknjppojpaffk) |
+| Chrome Web Store | **6.0.3** live. Publicly listed November 21; listing and installed Store upgrade to 6.0.3 confirmed December 11. A nonfatal metadata warning can appear after update ([Troubleshooting](Troubleshooting#store-update-warns-about-_metadata)). Live capture and import acceptance remain separate. | [Chrome listing](https://chromewebstore.google.com/detail/better-captionkeep/nabjdlnkkaonnbnimnmnhjcbigceebml) |
+| Microsoft Edge Add-ons | **6.0.3** live. Public listing shows version 6.0.3 and installed Store upgrade to 6.0.3 confirmed, December 11. Live capture and import acceptance remain separate. | [Edge listing](https://microsoftedge.microsoft.com/addons/detail/better-captionkeep/edefcbdhahfolgkoamkbknjppojpaffk) |
 
 Store observations are dated checks, not live monitoring. GitHub availability, Store review, Store publication and an installed upgrade are different states. Follow [Installation](Installation) for regular use or the [five-browser guide](Browser-Installation-and-Microsoft-365) for controlled testing; do not assume a Store download is 6.0.3 until its installed version confirms it.
 
@@ -32,9 +32,9 @@ Extension 6.0.1 and 6.0.2 were development labels. Administrator Setup has its o
 These retained machine-generated records describe source/candidate evidence, including unfinished checks. They do not report current Store availability or turn unpassed tests into passes. Use the dated customer table above for distribution status.
 
 <!-- captionkeep-6.0.3-status:start -->
-> **6.0.3 delivery status:** 6.0.3 is candidate on `master`. Candidate frozen: yes.
+> **6.0.3 delivery status:** 6.0.3 is released on `master`. Candidate frozen: yes.
 > Live provider certification outstanding: chrome, edge, brave, firefox, opera.
-> Open release gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow, storeApproval, publicParity, installedUpgrade. Azure Boards epic: **#395**.
+> Open release gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow. Azure Boards epic: **#395**.
 > Owner publication exception: David Farris; accepted unfinished gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow; live certifications: chrome, edge, brave, firefox, opera. These checks remain unpassed.
 > This development record does not change prior publication records or inherit prior owner exceptions.
 <!-- captionkeep-6.0.3-status:end -->
