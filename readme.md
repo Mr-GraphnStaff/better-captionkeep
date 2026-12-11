@@ -51,7 +51,7 @@ Source-build instructions apply to the checked-out revision; released packages a
 These machine-generated blocks retain source/candidate evidence and unfinished acceptance checks. They are not the live Store status. Use the Wiki's dated version table for downloads and distribution observations.
 
 <!-- captionkeep-6.0.3-status:start -->
-> **6.0.3 delivery status:** 6.0.3 is released on `master`. Candidate frozen: yes.
+> **6.0.3 delivery status:** 6.0.3 is candidate on `master`. Candidate frozen: yes.
 > Live provider certification outstanding: chrome, edge, brave, firefox, opera.
 > Open release gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow. Azure Boards epic: **#395**.
 > Owner publication exception: David Farris; accepted unfinished gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow; live certifications: chrome, edge, brave, firefox, opera. These checks remain unpassed.

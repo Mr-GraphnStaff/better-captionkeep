@@ -4,7 +4,7 @@ Scope: guided Microsoft 365 / Intune administrator setup entry point. This is a
 release record. The November 20 publication decision accepts documented unfinished checks; Store review and public availability remain separate outcomes.
 
 <!-- captionkeep-6.0.3-status:start -->
-> **6.0.3 delivery status:** 6.0.3 is released on `master`. Candidate frozen: yes.
+> **6.0.3 delivery status:** 6.0.3 is candidate on `master`. Candidate frozen: yes.
 > Live provider certification outstanding: chrome, edge, brave, firefox, opera.
 > Open release gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow. Azure Boards epic: **#395**.
 > Owner publication exception: David Farris; accepted unfinished gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow; live certifications: chrome, edge, brave, firefox, opera. These checks remain unpassed.
@@ -61,8 +61,10 @@ qualification and package identities are required.
 ## December 11 publication confirmation
 
 Chrome Web Store and Microsoft Edge Add-ons both serve 6.0.3, with listing parity
-and installed Store upgrades confirmed. The record state is `released`; the
-accepted unfinished checks above remain unpassed. See
+and installed Store upgrades confirmed. The Store-side gates are passed. The
+record stays `candidate`: the release gate (`verifyCandidateArtifacts`) does not
+yet accept a `released` record for the current manifest version. The accepted
+unfinished checks above remain unpassed. See
 [the confirmation record](release-state/6.0.3-publication-confirmed-2026-12-11.md).
 
 ## November 20 publication decision
