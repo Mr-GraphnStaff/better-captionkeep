@@ -123,9 +123,9 @@
     "accessibilityAndFailureUat": false,
     "artworkApproved": true,
     "unchangedWindow": false,
-    "storeApproval": false,
-    "publicParity": false,
-    "installedUpgrade": false
+    "storeApproval": true,
+    "publicParity": true,
+    "installedUpgrade": true
   },
   "boardEpic": 395,
   "deferredFeatures": [
