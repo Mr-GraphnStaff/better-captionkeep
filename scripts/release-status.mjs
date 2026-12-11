@@ -4,6 +4,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readReleaseState,releaseStatePaths} from './release-state.mjs';
+import {isNonshippingPath} from './validation-routing.mjs';
 
 const BROWSERS = ['chrome', 'edge', 'brave', 'firefox', 'opera'];
 const ARTIFACTS = [...BROWSERS, 'chrome-store', 'edge-store', 'sbom'];
@@ -26,8 +27,13 @@ export function inspectCandidateIdentity({root, candidateCommit,version='6.0.0'}
       throw new Error('Frozen candidate source is not an ancestor of the release metadata commit');
     }
   }
-  const committed = head === candidateCommit ? [] : run(['diff','--name-only',`${candidateCommit}..${head}`])
-    .split(/\r?\n/).filter(Boolean).filter(file => !candidateMetadataDocuments.has(file));
+  // Committed paths that validate.yml already admitted as nonshipping ("does not
+  // change frozen-candidate inputs") are not candidate drift. --no-renames keeps a
+  // shipping file renamed into a nonshipping path visible as a deletion.
+  // Uncommitted working-tree changes stay strict.
+  const committed = head === candidateCommit ? [] : run(['diff','--name-only','--no-renames',`${candidateCommit}..${head}`])
+    .split(/\r?\n/).filter(Boolean)
+    .filter(file => !candidateMetadataDocuments.has(file) && !isNonshippingPath(file));
   const working = run(['status','--porcelain','--untracked-files=normal'])
     .split(/\r?\n/).filter(Boolean).filter(line => !candidateMetadataDocuments.has(line.slice(3)));
   return {commit:candidateCommit, head, changes:[...committed, ...working]};
@@ -110,7 +116,11 @@ export function requireFrozenCandidate(record) {
 
 export function verifyCandidateArtifacts(record, {commit, hashes, workingTreeDirty = false} = {}) {
   if (record.state === 'development') return {verified:false, reason:'development'};
-  requireFrozenCandidate(record);
+  // A released record keeps its frozen candidate; rebuilding it must still reproduce
+  // the frozen commit and hashes. Store packaging (--require-candidate) stays candidate-only.
+  if (!['candidate', 'released'].includes(record.state) || !record.candidate?.frozen) {
+    throw new Error('Artifact verification requires a frozen candidate or released record');
+  }
   if (commit !== record.candidate.commit) throw new Error('Built source commit differs from the frozen candidate');
   if (workingTreeDirty) throw new Error('Frozen candidate build contains unreviewed working-tree changes');
   for (const name of ARTIFACTS) {
