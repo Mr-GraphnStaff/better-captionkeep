@@ -9,6 +9,9 @@ async function fixture() {
   const status = await import('../scripts/release-status.mjs');
   const {releaseStatePaths} = await import('../scripts/release-state.mjs');
   const before = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/release-state/6.0.3.json'), 'utf8'));
+  // The live record can already be released; this scenario always starts before publication.
+  before.state = 'candidate';
+  for (const gate of ['storeApproval', 'publicParity', 'installedUpgrade']) before.releaseGates[gate] = false;
   const after = structuredClone(before);
   for (const gate of ['storeApproval', 'publicParity', 'installedUpgrade']) after.releaseGates[gate] = true;
   after.state = 'released';
