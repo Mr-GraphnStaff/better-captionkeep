@@ -4,7 +4,6 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readReleaseState,releaseStatePaths} from './release-state.mjs';
-import {isNonshippingPath} from './validation-routing.mjs';
 
 const BROWSERS = ['chrome', 'edge', 'brave', 'firefox', 'opera'];
 const ARTIFACTS = [...BROWSERS, 'chrome-store', 'edge-store', 'sbom'];
@@ -27,13 +26,9 @@ export function inspectCandidateIdentity({root, candidateCommit,version='6.0.0'}
       throw new Error('Frozen candidate source is not an ancestor of the release metadata commit');
     }
   }
-  // Committed paths that validate.yml already admitted as nonshipping ("does not
-  // change frozen-candidate inputs") are not candidate drift. --no-renames keeps a
-  // shipping file renamed into a nonshipping path visible as a deletion.
-  // Uncommitted working-tree changes stay strict.
+  // Renaming shipping source into a metadata path must remain visible as a deletion.
   const committed = head === candidateCommit ? [] : run(['diff','--name-only','--no-renames',`${candidateCommit}..${head}`])
-    .split(/\r?\n/).filter(Boolean)
-    .filter(file => !candidateMetadataDocuments.has(file) && !isNonshippingPath(file));
+    .split(/\r?\n/).filter(Boolean).filter(file => !candidateMetadataDocuments.has(file));
   const working = run(['status','--porcelain','--untracked-files=normal'])
     .split(/\r?\n/).filter(Boolean).filter(line => !candidateMetadataDocuments.has(line.slice(3)));
   return {commit:candidateCommit, head, changes:[...committed, ...working]};

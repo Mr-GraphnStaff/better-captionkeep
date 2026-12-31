@@ -176,7 +176,7 @@ test('a released record still verifies against its frozen candidate; an unfrozen
   assert.throws(() => api.verifyCandidateArtifacts(record, {commit:record.candidate.commit, hashes:record.candidate.hashes}), /frozen candidate or released/);
 });
 
-test('candidate identity ignores committed nonshipping drift but not shipping, renamed or uncommitted changes', async () => {
+test('candidate and Store identity still reject committed tooling drift, shipping renames and uncommitted changes', async () => {
   const api = await load(), repo = fs.mkdtempSync(path.join(os.tmpdir(), 'captionkeep-drift-'));
   const git = args => execFileSync('git', args, {cwd:repo, encoding:'utf8', windowsHide:true}).trim();
   const write = (file, text) => { const absolute = path.join(repo, file); fs.mkdirSync(path.dirname(absolute), {recursive:true}); fs.writeFileSync(absolute, text); };
@@ -187,7 +187,8 @@ test('candidate identity ignores committed nonshipping drift but not shipping, r
     const sourceCommit = git(['rev-parse','HEAD']);
     write('PRIVACY.md', 'privacy update'); write('docs/wiki/Home.md', 'wiki update'); write('scripts/validation-routing.mjs', '// tooling');
     git(['add','.']); git(['commit','-m','nonshipping drift']);
-    assert.deepEqual(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes, []);
+    assert.deepEqual(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes,
+      ['PRIVACY.md', 'docs/wiki/Home.md', 'scripts/validation-routing.mjs']);
     write('docs/wiki/Home.md', 'uncommitted wiki edit');
     assert(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes.some(change => change.includes('docs/wiki/Home.md')));
     git(['checkout','--','docs/wiki/Home.md']);
@@ -196,7 +197,7 @@ test('candidate identity ignores committed nonshipping drift but not shipping, r
     assert(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes.includes('teams-captions-saver/popup.js'));
     git(['reset','--hard','HEAD~1']);
     write('teams-captions-saver/service_worker.js', 'changed source'); git(['commit','-am','shipping change']);
-    assert.deepEqual(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes, ['teams-captions-saver/service_worker.js']);
+    assert(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes.includes('teams-captions-saver/service_worker.js'));
   } finally {
     fs.rmSync(repo, {recursive:true, force:true});
   }
