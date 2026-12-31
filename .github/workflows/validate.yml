@@ -79,7 +79,7 @@ jobs:
       # Nonshipping control-plane edits receive real Development checks. This
       # does not change frozen-candidate inputs or any Store/release workflow.
       - name: Validate nonshipping Development changes
-        if: steps.validation-route.outputs.mode == 'nonshipping'
+        if: steps.validation-route.outputs.mode == 'nonshipping' || steps.validation-route.outputs.mode == 'release-metadata'
         run: |
           npm run release:status:check
           npm run test:release
@@ -102,7 +102,7 @@ jobs:
           path: output/enterprise-setup-dev/better-captionkeep-enterprise-setup.zip
 
       - name: Run the complete release-candidate gate
-        if: steps.validation-route.outputs.mode != 'nonshipping'
+        if: steps.validation-route.outputs.mode == 'candidate'
         run: npm run release:candidate
 
       - name: Preserve package and browser-check evidence
