@@ -53,6 +53,8 @@ test('the nonshipping boundary permits only the two scoped trees and explicit co
     'tests/promotion-policy.test.cjs', 'tests/release-promotion.test.cjs',
     'tests/reliability.test.cjs',
     'scripts/validation-routing.mjs', 'tests/validation-routing.test.cjs',
+    'scripts/release-status.mjs', 'scripts/release-metadata.mjs',
+    'tests/release-status.test.cjs', 'tests/release-metadata.test.cjs',
     'deployment/intune/Enterprise-Setup.ps1', 'deployment/intune/Enterprise-Endpoint.ps1',
     'deployment/intune/Enterprise-Launcher.ps1', 'scripts/build-enterprise-package.mjs',
     'tests/enterprise-setup.test.cjs', 'tests/enterprise-launcher.test.cjs',
@@ -72,8 +74,7 @@ test('the nonshipping boundary permits only the two scoped trees and explicit co
   assert(permitted.every(isNonshippingPath));
   assert.equal(classifyChangedPaths(permitted), 'nonshipping');
   for (const file of ['teams-captions-saver/runtime.js', 'manifests/manifest.chrome.json',
-    'package.json', 'package-lock.json', 'scripts/verify-release.mjs', 'scripts/release-status.mjs',
-    'tests/release-status.test.cjs', 'azure-pipelines.yml',
+    'package.json', 'package-lock.json', 'scripts/verify-release.mjs', 'azure-pipelines.yml',
     'docs/release-state/6.0.json', 'docs/RELEASE-6.0.md', 'readme.md', 'AGENTS.md',
     '.agents/skills/another-skill/SKILL.md', 'docs/software-team-other/research.md']) {
     assert.equal(isNonshippingPath(file), false, file);
@@ -100,6 +101,33 @@ test('five-browser documentation routes without repackaging, while mixed runtime
   fixture.write('docs/ENTRA-GRAPH-APP-REGISTRATION.json', '{"not":"approved Markdown"}\n');
   fixture.commit('unrecognized adjacent file');
   assert.equal(determineValidationMode({...pullRequest(fixture.base, 'codex/browser-docs', 'dev'), root:fixture.root}), 'candidate');
+});
+
+test('pinned publication metadata selects its own route while mixed source and record tampering require candidate validation', async t => {
+  const {determineValidationMode} = await load();
+  const {renderReleaseStatus} = await import('../scripts/release-status.mjs');
+  const {releaseStatePaths} = await import('../scripts/release-state.mjs');
+  const fixture = repository(t);
+  const record = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/release-state/6.0.3.json'), 'utf8'));
+  const routes = releaseStatePaths(record.version);
+  fixture.write('teams-captions-saver/manifest.json', JSON.stringify({version:record.version}));
+  fixture.write(routes.record, JSON.stringify(record));
+  for (const file of routes.documents) fixture.write(file, renderReleaseStatus(record));
+  const base = fixture.commit('frozen record');
+  for (const gate of ['storeApproval', 'publicParity', 'installedUpgrade']) record.releaseGates[gate] = true;
+  record.state = 'released';
+  fixture.write(routes.record, JSON.stringify(record));
+  for (const file of routes.documents) fixture.write(file, renderReleaseStatus(record));
+  fixture.commit('publication confirmed');
+  assert.equal(determineValidationMode({...pullRequest(base, 'codex/publication', 'dev'), root:fixture.root}), 'release-metadata');
+  fixture.write('teams-captions-saver/runtime.js', 'changed runtime');
+  fixture.commit('mixed source');
+  assert.equal(determineValidationMode({...pullRequest(base, 'codex/publication', 'dev'), root:fixture.root}), 'candidate');
+  fixture.write('teams-captions-saver/runtime.js', 'original runtime\n');
+  record.candidate.hashes.chrome = 'e'.repeat(64);
+  fixture.write(routes.record, JSON.stringify(record));
+  fixture.commit('tampered frozen identity');
+  assert.equal(determineValidationMode({...pullRequest(base, 'codex/publication', 'dev'), root:fixture.root}), 'candidate');
 });
 
 test('admin npm convenience command cannot hide dependency or extension build changes', async () => {
@@ -401,6 +429,9 @@ test('the CLI writes only a safe mode enum and missing event data falls back to 
   fixture.write('scripts/validation-routing.mjs', fs.readFileSync(path.join(__dirname, '../scripts/validation-routing.mjs'), 'utf8'));
   fixture.write('docs/software-team/proposal.md');
   const head = fixture.commit('classifier and docs');
+  for (const file of ['release-metadata.mjs', 'release-status.mjs', 'release-state.mjs']) {
+    fixture.write(`scripts/${file}`, fs.readFileSync(path.join(__dirname, '../scripts', file), 'utf8'));
+  }
   const eventPath = path.join(fixture.root, 'synthetic-event.json');
   const outputPath = path.join(fixture.root, 'synthetic-output.txt');
   fs.writeFileSync(eventPath, JSON.stringify(push('refs/heads/master', fixture.base, head).event));

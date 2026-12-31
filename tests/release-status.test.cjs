@@ -165,6 +165,44 @@ test('candidate source identity permits a later metadata-only freeze commit with
   }
 });
 
+test('a released record still verifies against its frozen candidate; an unfrozen one does not', async () => {
+  const api = await load(), record = promotionFixture().record;
+  record.state = 'released';
+  assert.deepEqual(api.verifyCandidateArtifacts(record, {commit:record.candidate.commit, hashes:record.candidate.hashes}), {verified:true});
+  assert.throws(() => api.verifyCandidateArtifacts(record, {commit:'b'.repeat(40), hashes:record.candidate.hashes}), /source commit/);
+  assert.throws(() => api.verifyCandidateArtifacts(record, {commit:record.candidate.commit, hashes:{...record.candidate.hashes, edge:'d'.repeat(64)}}), /edge/);
+  assert.throws(() => api.requireFrozenCandidate(record), /explicitly frozen candidate/);
+  record.candidate.frozen = false;
+  assert.throws(() => api.verifyCandidateArtifacts(record, {commit:record.candidate.commit, hashes:record.candidate.hashes}), /frozen candidate or released/);
+});
+
+test('candidate and Store identity still reject committed tooling drift, shipping renames and uncommitted changes', async () => {
+  const api = await load(), repo = fs.mkdtempSync(path.join(os.tmpdir(), 'captionkeep-drift-'));
+  const git = args => execFileSync('git', args, {cwd:repo, encoding:'utf8', windowsHide:true}).trim();
+  const write = (file, text) => { const absolute = path.join(repo, file); fs.mkdirSync(path.dirname(absolute), {recursive:true}); fs.writeFileSync(absolute, text); };
+  try {
+    git(['init']); git(['config','user.name','Synthetic Test']); git(['config','user.email','test@example.invalid']);
+    write('teams-captions-saver/service_worker.js', 'source'); write('teams-captions-saver/popup.js', 'popup source');
+    git(['add','.']); git(['commit','-m','candidate source']);
+    const sourceCommit = git(['rev-parse','HEAD']);
+    write('PRIVACY.md', 'privacy update'); write('docs/wiki/Home.md', 'wiki update'); write('scripts/validation-routing.mjs', '// tooling');
+    git(['add','.']); git(['commit','-m','nonshipping drift']);
+    assert.deepEqual(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes,
+      ['PRIVACY.md', 'docs/wiki/Home.md', 'scripts/validation-routing.mjs']);
+    write('docs/wiki/Home.md', 'uncommitted wiki edit');
+    assert(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes.some(change => change.includes('docs/wiki/Home.md')));
+    git(['checkout','--','docs/wiki/Home.md']);
+    fs.mkdirSync(path.join(repo, 'docs', 'software-team'), {recursive:true});
+    git(['mv','teams-captions-saver/popup.js','docs/software-team/popup.js']); git(['commit','-m','rename shipping file into a nonshipping path']);
+    assert(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes.includes('teams-captions-saver/popup.js'));
+    git(['reset','--hard','HEAD~1']);
+    write('teams-captions-saver/service_worker.js', 'changed source'); git(['commit','-am','shipping change']);
+    assert(api.inspectCandidateIdentity({root:repo, candidateCommit:sourceCommit}).changes.includes('teams-captions-saver/service_worker.js'));
+  } finally {
+    fs.rmSync(repo, {recursive:true, force:true});
+  }
+});
+
 function ownerExceptionFixture() {
   const f = promotionFixture(), candidate = f.record.candidate;
   f.record.liveCertification = Object.fromEntries(f.record.requiredBrowsers.map(browser => [browser, 'pending']));

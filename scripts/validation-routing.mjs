@@ -2,6 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {appendFile, readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {isReleaseMetadataChange} from './release-metadata.mjs';
 
 // This is a Development-validation boundary, not a publishing or frozen-source
 // allowlist. The release workflow and candidate/Store identity guards stay intact.
@@ -16,6 +17,10 @@ export const NONSHIPPING_CONTROL_FILES = Object.freeze([
   'tests/reliability.test.cjs',
   'scripts/validation-routing.mjs',
   'tests/validation-routing.test.cjs',
+  'scripts/release-status.mjs',
+  'scripts/release-metadata.mjs',
+  'tests/release-status.test.cjs',
+  'tests/release-metadata.test.cjs',
   'deployment/intune/Enterprise-Setup.ps1',
   'deployment/intune/Enterprise-Endpoint.ps1',
   'deployment/intune/Enterprise-Launcher.ps1',
@@ -189,6 +194,7 @@ export function determineValidationMode({eventName, ref, event, root,
     }
     if (!diff || !diff.endsWith('\0')) return 'candidate';
     const paths = diff.slice(0, -1).split('\0');
+    if (isReleaseMetadataChange({base, head, paths, readGit})) return 'release-metadata';
     // Admin tooling has its own executed tests/package checks; this narrow npm
     // convenience command must not allow dependency or extension-build changes.
     if (paths.some(name=>name==='package.json'||name==='readme.md')
@@ -212,7 +218,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === scriptPath) {
   } catch {
     // Malformed/missing event data has the same full-validation fallback.
   }
-  const output = `mode=${mode === 'nonshipping' ? 'nonshipping' : 'candidate'}\n`;
+  const output = `mode=${['nonshipping', 'release-metadata'].includes(mode) ? mode : 'candidate'}\n`;
   if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, output);
   process.stdout.write(output);
 }
