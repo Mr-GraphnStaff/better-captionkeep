@@ -111,6 +111,11 @@ checks, sandbox controls and cleanup checks remain intact. No registry, service,
 parent environment or usual browser profile was changed. Fifteen startup/cleanup
 regressions passed in run `50e883ec4a4145b295b8a24ad8848411`.
 
+CodeQL annotated a test-only negative hostname-substring assertion. It was replaced
+with stronger exact parsed URL origin/path/query/value assertions, without changing
+runtime validation, dismissing the alert or adding a suppression. The eight affected
+browser-platform tests passed; fresh hosted CodeQL remains part of final PR acceptance.
+
 ## Review build and remaining acceptance
 
 The final local review build is `Dev/maintenance-6.0.4-r2` in the approved project root.

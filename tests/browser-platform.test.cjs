@@ -73,12 +73,18 @@ test('workspace panel refusal opens exactly one tab bound to the originating mee
     const created=flow.calls.filter(item => Array.isArray(item)&&item[0]==='create');
     assert.equal(created.length,1);
     const url=new URL(created[0][1].url);
+    assert.equal(url.protocol,'chrome-extension:');
+    assert.equal(url.hostname,'synthetic');
+    assert.equal(url.username,'');
+    assert.equal(url.password,'');
+    assert.equal(url.port,'');
     assert.equal(url.pathname,'/sidepanel.html');
+    assert.equal(url.hash,'');
+    assert.deepEqual([...url.searchParams.keys()].sort(),['sourceTab','sourceUrlHash','workspace']);
     assert.equal(url.searchParams.get('workspace'),'tab');
     assert.equal(url.searchParams.get('sourceTab'),String(state.tab?.id ?? 7));
     assert.equal(url.searchParams.get('sourceUrlHash'),
       createHash('sha256').update('https://meet.google.com/abc-defg-hij').digest('hex'));
-    assert(!created[0][1].url.includes('meet.google.com'));
     assert.deepEqual(Object.keys(created[0][1]),['url']);
   }
 });
