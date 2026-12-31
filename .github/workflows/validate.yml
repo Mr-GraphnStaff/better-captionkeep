@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   validate:
+    name: ${{ github.event_name == 'pull_request' && 'validate' || 'validate-push' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
