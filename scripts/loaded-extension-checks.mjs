@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {installedBrowsers} from './browser-platform.mjs';
+import {installedBrowsers,nativeBrowserStartupArguments} from './browser-platform.mjs';
 
 function pipeConnection(child) {
   let sequence = 0;
@@ -97,14 +97,17 @@ export async function runLoadedExtension(binary, sourceDirectory, {screenshot,br
   let startupStderr = '';
   let browserReady = false;
   try {
-    child = spawn(binary, ['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking',
+    child = spawn(binary, [...nativeBrowserStartupArguments(binary),'--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking',
       '--enable-unsafe-extension-debugging','--remote-debugging-pipe',`--user-data-dir=${profile}`,'about:blank'],
     {windowsHide:true,stdio:['ignore','ignore','pipe','pipe','pipe']});
     child.stderr.on('data', bytes => {startupStderr = (startupStderr + bytes.toString('utf8')).slice(-8192);});
     connection = pipeConnection(child);
     const browser = await connection.send('Browser.getVersion', {}, undefined, 30000);
     browserReady = true;
-    const loaded = await connection.send('Extensions.loadUnpacked', {path:extension});
+    // Native extension startup and the complete storage/recovery fixture can be
+    // slower on a Windows workspace than individual CDP commands. Keep bounded
+    // budgets for these operations without relaxing any behavioral assertion.
+    const loaded = await connection.send('Extensions.loadUnpacked', {path:extension}, undefined, 60000);
     if (!loaded.id) throw new Error('Browser did not return an unpacked extension identity.');
     const target = await connection.send('Target.createTarget', {url:`chrome-extension://${loaded.id}/popup.html?view=settings`});
     const attached = await connection.send('Target.attachToTarget', {targetId:target.targetId,flatten:true});
@@ -120,7 +123,7 @@ export async function runLoadedExtension(binary, sourceDirectory, {screenshot,br
       await new Promise(resolve => setTimeout(resolve, 50));
     }
     if (!pageReady) throw new Error('Loaded extension page did not finish initialization.');
-    const evaluated = await connection.send('Runtime.evaluate', {expression:checksExpression,returnByValue:true,awaitPromise:true}, session);
+    const evaluated = await connection.send('Runtime.evaluate', {expression:checksExpression,returnByValue:true,awaitPromise:true}, session, 120000);
     if (evaluated.exceptionDetails) throw new Error(evaluated.exceptionDetails.exception?.description || evaluated.exceptionDetails.text);
     const result = evaluated.result?.value;
     if (!result?.checks?.length || result.checks.some(item => !item.passed)) {

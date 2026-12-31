@@ -32,6 +32,21 @@ test('rendered browser startup isolates background networking without weakening 
   assert.equal(args.at(-1),'about:blank');
 });
 
+test('only Windows Edge receives the isolated-process compatibility startup flag',async()=>{
+  const {nativeBrowserStartupArguments}=await import('../scripts/browser-platform.mjs');
+  const {chromiumSurfaceArguments}=await import('../scripts/rendered-surface-checks.mjs');
+  const binary='C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+  assert.deepEqual(nativeBrowserStartupArguments(binary,{platform:'win32'}),['--edge-skip-compat-layer-relaunch']);
+  for(const [file,platform] of [['/usr/bin/microsoft-edge','linux'],[binary,'darwin'],['C:/Chrome/chrome.exe','win32'],['C:/Other/not-msedge.exe','win32']]) {
+    assert.deepEqual(nativeBrowserStartupArguments(file,{platform}),[]);
+  }
+  const args=chromiumSurfaceArguments('C:\\Synthetic\\profile',{binary,platform:'win32'});
+  assert(args.includes('--edge-skip-compat-layer-relaunch'));
+  assert(args.includes('--disable-background-networking'));
+  assert(args.includes('--remote-debugging-port=0'));
+  assert(!args.some(value=>/no-sandbox|disable-setuid-sandbox|disable-web-security/.test(value)));
+});
+
 test('Firefox screenshot uses its newly created isolated profile and removes only that profile after success or failure',async()=>{
   const {runFirefoxSurface}=await import('../scripts/browser-platform.mjs');
   const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
