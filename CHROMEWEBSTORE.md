@@ -1,6 +1,6 @@
-# Chrome Web Store Listing — Better CaptionKeep 6.0.3
+# Chrome Web Store Listing — Better CaptionKeep 6.0.4 Development draft
 
-Updated November 20, 2026. Current extension and Administrator Setup version: **6.0.3**. Use the approved DAF-TECH sphere artwork and existing company themes. Guided Microsoft 365 setup and Intune deployment are the launch message. Store submission, review and public availability are separate states in [the current release record](docs/RELEASE-6.0.3.md). The [publication decision](docs/release-state/6.0.3-team-release-review-2026-11-20.md) records unfinished acceptance and the known QA identity problem; none is represented as passed.
+Updated December 31, 2026. Proposed extension version: **6.0.4**, in Development; no Store submission or publication is recorded. The published extension and signed Administrator Setup remain **6.0.3**. Use the approved DAF-TECH sphere artwork and existing company themes. See [6.0.4 development scope](docs/RELEASE-6.0.4.md) and [6.0.3 publication evidence](docs/RELEASE-6.0.3.md). The prior publication exception does not apply to 6.0.4.
 
 ## Store Listing
 

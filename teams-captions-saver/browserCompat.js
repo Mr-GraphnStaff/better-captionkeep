@@ -15,11 +15,16 @@
         }
 
         if (api.sidePanel?.open && api.sidePanel?.setOptions) {
-            const tab = await activeTab();
-            if (!tab?.windowId) throw new Error('No active browser window is available.');
-            await api.sidePanel.setOptions({enabled: true, path: 'sidepanel.html'});
-            await api.sidePanel.open({windowId: tab.windowId});
-            return 'side-panel';
+            try {
+                const tab = await activeTab();
+                if (!tab?.windowId) throw new Error('No active browser window is available.');
+                await api.sidePanel.setOptions({enabled: true, path: 'sidepanel.html'});
+                await api.sidePanel.open({windowId: tab.windowId});
+                return 'side-panel';
+            } catch {
+                // A browser can expose the API but refuse this panel request.
+                // Recover with a separate workspace tab, preserving the meeting.
+            }
         }
 
         await api.tabs.create({url: api.runtime.getURL('sidepanel.html')});

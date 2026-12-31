@@ -67,3 +67,15 @@ These machine-generated blocks retain source/candidate evidence and unfinished a
 <!-- captionkeep-6.0-status:end -->
 
 </details>
+
+
+## 6.0.4 Development
+
+Maintenance corrections are in Development. See [the development record](docs/RELEASE-6.0.4.md).
+
+<!-- captionkeep-6.0.4-status:start -->
+> **6.0.4 delivery status:** 6.0.4 is development on `dev`. Candidate frozen: no.
+> Live provider certification outstanding: chrome, edge, brave, firefox, opera.
+> Open release gates: fullScopeAcceptance, accessibilityAndFailureUat, artworkApproved, unchangedWindow, storeApproval, publicParity, installedUpgrade. Azure Boards epic: **#395**.
+> This development record does not change prior publication records or inherit prior owner exceptions.
+<!-- captionkeep-6.0.4-status:end -->

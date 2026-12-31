@@ -88,6 +88,9 @@ let currentEnterprisePolicy = {};
 let graphConnected = false;
 let graphConfigured = false;
 let graphBusy = false;
+let graphConnecting = false;
+let graphConnectionAttempt = 0;
+let graphPermissionIntentWrites = Promise.resolve();
 let currentMeetingTab = null;
 let currentMeetingStatus = {};
 let hasSavedSessions = false;
@@ -294,15 +297,28 @@ function safeExecute(fn, context = '', fallback = null) {
 }
 
 async function requestMicrosoft365HostAccess() {
+    const attempt = graphConnectionAttempt;
+    const cancelled = () => attempt !== graphConnectionAttempt;
     if (!chrome.permissions?.request || !chrome.permissions?.contains) {
         return {granted: true, continuesInWorker: false};
     }
     const request = {origins: [...MICROSOFT_365_HOST_ACCESS]};
-    if (await chrome.permissions.contains(request)) {
+    const hasAccess = await chrome.permissions.contains(request);
+    if (cancelled()) return {granted:false, continuesInWorker:false};
+    if (hasAccess) {
         return {granted: true, continuesInWorker: false};
     }
-    await chrome.storage.session.set({graphConnectPending: {createdAt: Date.now()}});
+    const createdAt = Date.now();
+    // Cancel waits for all already-enqueued publications before asking the
+    // worker to retire the intent. A late session.set cannot resurrect it.
+    const publication = graphPermissionIntentWrites.then(async () => {
+        if (!cancelled()) await chrome.storage.session.set({graphConnectPending: {createdAt}});
+    });
+    graphPermissionIntentWrites = publication.catch(() => undefined);
+    await publication;
+    if (cancelled()) return {granted:false, continuesInWorker:false};
     const granted = await chrome.permissions.request(request);
+    if (cancelled()) return {granted:false, continuesInWorker:false};
     if (!granted) await chrome.storage.session.remove('graphConnectPending');
     return {granted, continuesInWorker: granted};
 }
@@ -433,7 +449,8 @@ async function refreshEnterprisePolicy() {
 function refreshGraphControls() {
     if (!UI_ELEMENTS.graphTranscriptSection || UI_ELEMENTS.graphTranscriptSection.hidden) return;
     UI_ELEMENTS.graphConnectButton.disabled = graphBusy || graphConnected || !graphConfigured;
-    UI_ELEMENTS.graphDisconnectButton.disabled = graphBusy || !graphConnected;
+    UI_ELEMENTS.graphDisconnectButton.disabled = (!graphConnecting && (graphBusy || !graphConnected));
+    UI_ELEMENTS.graphDisconnectButton.textContent = graphConnecting ? 'Cancel sign-in' : 'Disconnect';
     UI_ELEMENTS.graphUseCurrentMeeting.disabled = graphBusy;
     UI_ELEMENTS.graphRefreshMeetings.disabled = graphBusy || !graphConnected;
     UI_ELEMENTS.graphRecentMeetings?.querySelectorAll('button').forEach(button => {
@@ -455,7 +472,8 @@ function graphErrorMessage(error) {
         ErrorAccessDenied: 'Your organization did not grant access to the required calendar or transcript data.',
         GraphAccessToTranscriptsDisabled: 'Your Teams administrator has disabled transcript access through Microsoft Graph.',
         MEETING_NOT_FOUND: 'Microsoft 365 could not find that meeting for this account.',
-        TRANSCRIPT_NOT_FOUND: 'Teams has not finished producing an official transcript for this meeting.',
+        TRANSCRIPT_NOT_FOUND: 'No transcript was returned for this meeting through Microsoft Graph. If it opens in Teams, check that Better CaptionKeep is connected to the same Microsoft 365 account and that you selected the correct meeting.',
+        GRAPH_RESPONSE_INVALID: 'Microsoft Graph returned an invalid transcript list. Try again. If this continues, report the error without including meeting content.',
         JOIN_URL_INVALID: 'Choose a recent Teams meeting or paste its complete Teams join link.',
         AUTH_CANCELLED: 'Microsoft 365 sign-in was cancelled.',
         GRAPH_NOT_ENABLED: 'The Microsoft 365 connection is not configured for this installation.',
@@ -614,8 +632,10 @@ function updateGraphSetupControls(settings, locked = new Set()) {
 
 async function refreshGraphStatus() {
     if (!UI_ELEMENTS.graphTranscriptSection || UI_ELEMENTS.graphTranscriptSection.hidden) return;
+    const attempt = graphConnectionAttempt;
     try {
         const status = await sendGraphMessage({message:'graph_get_status'});
+        if (attempt !== graphConnectionAttempt) return;
         graphConnected = !!status.connected;
         UI_ELEMENTS.graphConnectionStatus.textContent = graphConnected
             ? `Connected${status.accountLabel ? ` as ${status.accountLabel}` : ''}. Recent meetings are read directly from Microsoft 365 and are not retained.`
@@ -624,6 +644,7 @@ async function refreshGraphStatus() {
                 : 'Microsoft 365 setup required. Ask your administrator to use guided setup below, or configure an existing app under Administrator connection details.');
         UI_ELEMENTS.graphRedirectUri.textContent = status.redirectUri ? `Redirect URI: ${status.redirectUri}` : '';
     } catch (error) {
+        if (attempt !== graphConnectionAttempt) return;
         graphConnected = false;
         UI_ELEMENTS.graphConnectionStatus.textContent = `Connection status unavailable: ${error.message}`;
     }
@@ -929,10 +950,13 @@ function setupEventListeners() {
     UI_ELEMENTS.graphUseCurrentMeeting?.addEventListener('click', () => populateCurrentTeamsMeeting());
     UI_ELEMENTS.graphRefreshMeetings?.addEventListener('click', () => refreshRecentGraphMeetings());
     UI_ELEMENTS.graphConnectButton?.addEventListener('click', async () => {
+        const attempt = ++graphConnectionAttempt;
+        graphConnecting = true;
         setGraphBusy(true);
         UI_ELEMENTS.graphConnectionStatus.textContent = 'Requesting Microsoft 365 access…';
         try {
             const access = await requestMicrosoft365HostAccess();
+            if (attempt !== graphConnectionAttempt) return;
             if (!access.granted) {
                 UI_ELEMENTS.graphConnectionStatus.textContent = 'Microsoft 365 access was not granted. Local caption capture still works.';
                 setGraphBusy(false);
@@ -940,16 +964,39 @@ function setupEventListeners() {
             }
             if (access.continuesInWorker) {
                 UI_ELEMENTS.graphConnectionStatus.textContent = 'Access approved. Opening Microsoft sign-in…';
-                return;
+                const outcome = await sendGraphMessage({message:'graph_resume_connect'});
+                if (attempt !== graphConnectionAttempt) return;
+                if (outcome.outcome === 'expired') {
+                    UI_ELEMENTS.graphConnectionStatus.textContent = 'Access approved. The sign-in request expired. Click Connect Microsoft 365 again to start sign-in.';
+                    setGraphBusy(false);
+                    return;
+                }
+                if (outcome.outcome === 'failed') {
+                    const error = new Error(outcome.error || 'Microsoft 365 sign-in failed.');
+                    error.code = outcome.code;
+                    throw error;
+                }
+                if (outcome.outcome === 'in_flight') return;
             }
-            UI_ELEMENTS.graphConnectionStatus.textContent = 'Opening Microsoft sign-in…';
-            await sendGraphMessage({message:'graph_connect'});
+            if (!access.continuesInWorker) {
+                UI_ELEMENTS.graphConnectionStatus.textContent = 'Opening Microsoft sign-in…';
+                await sendGraphMessage({message:'graph_connect'});
+                if (attempt !== graphConnectionAttempt) return;
+            }
+            graphConnecting = false;
             await refreshGraphStatus();
+            if (attempt !== graphConnectionAttempt) return;
             await refreshRecentGraphMeetings();
         } catch (error) {
+            if (attempt !== graphConnectionAttempt) return;
             graphConnected = false;
             UI_ELEMENTS.graphConnectionStatus.textContent = graphErrorMessage(error);
             setGraphBusy(false);
+        } finally {
+            if (attempt === graphConnectionAttempt) {
+                graphConnecting = false;
+                refreshGraphControls();
+            }
         }
     });
     UI_ELEMENTS.graphSaveSetup?.addEventListener('click', async () => {
@@ -973,11 +1020,17 @@ function setupEventListeners() {
         await refreshGraphStatus();
     });
     UI_ELEMENTS.graphDisconnectButton?.addEventListener('click', async () => {
+        const cancelling = graphConnecting;
+        graphConnectionAttempt++;
+        graphConnecting = false;
         setGraphBusy(true);
         try {
+            await graphPermissionIntentWrites;
             await sendGraphMessage({message:'graph_disconnect'});
             graphConnected = false;
-            UI_ELEMENTS.graphConnectionStatus.textContent = 'Disconnected. Tenant consent was not changed.';
+            UI_ELEMENTS.graphConnectionStatus.textContent = cancelling
+                ? 'Microsoft 365 sign-in cancelled. Close any Microsoft sign-in window still open.'
+                : 'Disconnected. Tenant consent was not changed.';
             UI_ELEMENTS.graphJoinUrl.value = '';
             renderRecentGraphMeetings([]);
         } catch (error) {
