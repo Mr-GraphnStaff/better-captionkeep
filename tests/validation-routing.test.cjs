@@ -109,6 +109,9 @@ test('pinned publication metadata selects its own route while mixed source and r
   const {releaseStatePaths} = await import('../scripts/release-state.mjs');
   const fixture = repository(t);
   const record = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/release-state/6.0.3.json'), 'utf8'));
+  // Pin the scenario rather than depending on today's mutable publication record.
+  record.state = 'candidate';
+  for (const gate of ['storeApproval', 'publicParity', 'installedUpgrade']) record.releaseGates[gate] = false;
   const routes = releaseStatePaths(record.version);
   fixture.write('teams-captions-saver/manifest.json', JSON.stringify({version:record.version}));
   fixture.write(routes.record, JSON.stringify(record));
