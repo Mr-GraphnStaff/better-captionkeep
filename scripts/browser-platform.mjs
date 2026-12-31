@@ -3,6 +3,13 @@ import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
 
+// Keep Windows Edge attached to the isolated test process and its DevTools pipe.
+// Its compatibility relaunch can otherwise exit the original parent immediately.
+export function nativeBrowserStartupArguments(binary, {platform = process.platform} = {}) {
+  return platform === 'win32' && /(?:^|[\\/])msedge\.exe$/i.test(binary || '')
+    ? ['--edge-skip-compat-layer-relaunch'] : [];
+}
+
 export function firefoxSurfaceArguments(profileDirectory,screenshot,url) {
   if (!path.isAbsolute(profileDirectory) || !path.isAbsolute(screenshot)) throw new Error('Firefox smoke paths must be absolute.');
   return ['--headless','--no-remote','--profile',profileDirectory,'--window-size','1280,900','--screenshot',screenshot,url];
