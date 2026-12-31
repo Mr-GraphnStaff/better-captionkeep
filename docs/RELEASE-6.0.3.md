@@ -4,9 +4,9 @@ Scope: guided Microsoft 365 / Intune administrator setup entry point. This is a
 release record. The November 20 publication decision accepts documented unfinished checks; Store review and public availability remain separate outcomes.
 
 <!-- captionkeep-6.0.3-status:start -->
-> **6.0.3 delivery status:** 6.0.3 is candidate on `master`. Candidate frozen: yes.
+> **6.0.3 delivery status:** 6.0.3 is released on `master`. Candidate frozen: yes.
 > Live provider certification outstanding: chrome, edge, brave, firefox, opera.
-> Open release gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow, storeApproval, publicParity, installedUpgrade. Azure Boards epic: **#395**.
+> Open release gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow. Azure Boards epic: **#395**.
 > Owner publication exception: David Farris; accepted unfinished gates: fullScopeAcceptance, accessibilityAndFailureUat, unchangedWindow; live certifications: chrome, edge, brave, firefox, opera. These checks remain unpassed.
 > This development record does not change prior publication records or inherit prior owner exceptions.
 <!-- captionkeep-6.0.3-status:end -->
@@ -57,6 +57,25 @@ qualification and package identities are required.
 - 48 uninterrupted hours on the unchanged frozen candidate.
 - Store drafts reviewed with the updated permission justifications before
   submission.
+
+## December 11 publication confirmation
+
+Chrome Web Store and Microsoft Edge Add-ons were confirmed to serve 6.0.3 on
+December 11. The record is `released`; the three Store-side gates are passed.
+The accepted unfinished checks above remain unpassed. This corrects publication
+metadata without changing the frozen source, package hashes or owner exception.
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| `storeApproval` | Passed | Edge's public listing showed Version 6.0.3 on December 11 (agent observation). Chrome 6.0.3 was publicly listed on November 21, and the owner confirmed continued availability December 11. |
+| `publicParity` | Passed | Owner confirmed December 11 that both listings match approved 6.0.3 copy, disclosures and artwork. |
+| `installedUpgrade` | Passed | Owner confirmed December 11 that Store-installed Chrome and Edge copies updated to 6.0.3. |
+
+Listing parity and installed upgrade rely on the owner's direct confirmation,
+not independent agent testing. Chrome listing text could not be loaded in the
+agent's browser pane. These dated observations are not a new Store inspection.
+The November 20 exception and all five pending live-provider certifications
+remain unchanged; official transcript retrieval (#255) is not resolved by this record.
 
 ## November 20 publication decision
 

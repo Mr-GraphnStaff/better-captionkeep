@@ -2,7 +2,7 @@
   "product": "Better CaptionKeep",
   "version": "6.0.3",
   "branch": "master",
-  "state": "candidate",
+  "state": "released",
   "candidate": {
     "frozen": true,
     "commit": "7765970d04a5827c753d493ff58247cb783b488b",
@@ -123,9 +123,9 @@
     "accessibilityAndFailureUat": false,
     "artworkApproved": true,
     "unchangedWindow": false,
-    "storeApproval": false,
-    "publicParity": false,
-    "installedUpgrade": false
+    "storeApproval": true,
+    "publicParity": true,
+    "installedUpgrade": true
   },
   "boardEpic": 395,
   "deferredFeatures": [
