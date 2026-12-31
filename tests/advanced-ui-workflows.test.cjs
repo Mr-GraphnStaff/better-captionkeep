@@ -204,3 +204,188 @@ test('optional appearance presets persist and survive settings export/import wit
         assert.equal(restored.uiTheme, uiTheme);
     }
 });
+
+async function boundWorkspaceHarness({sourceId=7,sourceUrl='https://teams.microsoft.com/l/meetup-join/synthetic'} = {}) {
+    const tabs=new Map([[sourceId,{id:sourceId,windowId:3,url:sourceUrl}]]);
+    let active={id:sourceId,windowId:3,url:sourceUrl};
+    let workspaceUrl='';
+    const calls=[];
+    const chrome={
+        runtime:{getURL:name=>`chrome-extension://synthetic/${name}`},
+        sidePanel:{async setOptions(){},async open(){throw new Error('Panel refused');}},
+        tabs:{
+            async query(){calls.push('query');return [active];},
+            async get(id){calls.push(['get',id]);if(!tabs.has(id))throw new Error('No tab');return tabs.get(id);},
+            async create({url}){workspaceUrl=url;active={id:99,windowId:3,url};},
+            async sendMessage(id,message){
+                calls.push(['message',id,message.message]);
+                assert.equal(id,sourceId,'Only the pinned source may receive context requests');
+                return {sessionId:'synthetic-source-session',providerLabel:'Microsoft Teams',
+                    meetingTitle:'Originating synthetic meeting',captureState:'capturing',isInMeeting:true,
+                    transcriptArray:[{Text:'Synthetic originating caption'}]};
+            }
+        }
+    };
+    const openContext=vm.createContext({chrome,crypto:webcrypto,TextEncoder,URL,URLSearchParams});
+    vm.runInContext(fs.readFileSync(path.join(__dirname,'../teams-captions-saver/browserCompat.js'),'utf8'),openContext);
+    assert.equal(await openContext.CaptionKeepBrowserCompat.openWorkspace(),'tab');
+    const page=vm.createContext({chrome,URL,URLSearchParams,location:new URL(workspaceUrl),
+        sha256Hex:async value=>createHash('sha256').update(value).digest('hex')});
+    vm.runInContext(section('    function workspaceSourceError(', '    function renderMeetingSourceControls()'),page);
+    vm.runInContext(section('    function contextFailureMessage(', '    function switchView('),page);
+    return {page,tabs,calls,url:workspaceUrl,setActive:tab=>{active=tab;},
+        setSearch:search=>{page.location=new URL(`chrome-extension://synthetic/sidepanel.html?${search}`);}};
+}
+
+test('refused-panel tab renders the originating context while the workspace or another meeting is active', async () => {
+    const flow=await boundWorkspaceHarness();
+    for(const active of [{id:99,url:flow.url},{id:88,url:'https://meet.google.com/decoy'}]){
+        flow.setActive(active);
+        const context=await flow.page.requestContext();
+        assert.equal(context.tabId,7);
+        assert.equal(context.transcriptArray[0].Text,'Synthetic originating caption');
+        const rendered=workspaceStateHarness(context);
+        assert.equal(rendered.elements.meetingTitle.textContent,'Originating synthetic meeting');
+        assert.equal(rendered.elements.captureState.textContent,'Live');
+        assert.equal(rendered.elements.workspaceTabs.hidden,false);
+    }
+    assert.equal(flow.calls.filter(item=>item==='query').length,1,'Only opening queries the active tab');
+    assert.equal(flow.calls.filter(item=>Array.isArray(item)&&item[0]==='message').length,2);
+});
+
+test('closed or navigated bound source shows actionable failure and never follows a decoy meeting', async () => {
+    for(const change of ['closed','meeting','unsupported','pending']){
+        const flow=await boundWorkspaceHarness();
+        flow.setActive({id:88,url:'https://meet.google.com/decoy'});
+        if(change==='closed')flow.tabs.delete(7);
+        if(change==='meeting')flow.tabs.set(7,{id:7,url:'https://teams.microsoft.com/l/meetup-join/different'});
+        if(change==='unsupported')flow.tabs.set(7,{id:7,url:'https://example.com/'});
+        if(change==='pending')flow.tabs.set(7,{id:7,url:'https://teams.microsoft.com/l/meetup-join/synthetic',pendingUrl:'https://example.com/'});
+        let failure;
+        await assert.rejects(flow.page.requestContext(),error=>{failure=error;return error.code==='WORKSPACE_SOURCE_UNAVAILABLE';});
+        const message=flow.page.contextFailureMessage(failure);
+        assert.match(message,/source meeting tab|source.*changed|source.*navigated/i);
+        const rendered=workspaceStateHarness(null);
+        rendered.context.contextFailure=message;
+        rendered.context.renderContext();
+        assert.equal(rendered.elements.captureState.textContent,'Needs attention');
+        assert.equal(rendered.elements.workspaceTabs.hidden,true);
+        assert.equal(flow.calls.filter(item=>Array.isArray(item)&&item[0]==='message').length,0);
+    }
+});
+
+test('bound workspace validates source query values before any context message', async () => {
+    const flow=await boundWorkspaceHarness();
+    const hash=new URL(flow.url).searchParams.get('sourceUrlHash');
+    for(const query of [
+        `workspace=tab&sourceTab=-1&sourceUrlHash=${hash}`,
+        `workspace=tab&sourceTab=7.0&sourceUrlHash=${hash}`,
+        `workspace=tab&sourceTab=9007199254740992&sourceUrlHash=${hash}`,
+        `workspace=tab&sourceTab=7&sourceTab=8&sourceUrlHash=${hash}`,
+        'workspace=tab&sourceTab=7&sourceUrlHash=bad',
+        `workspace=tab&workspace=panel&sourceTab=7&sourceUrlHash=${hash}`,
+        `workspace=panel&sourceTab=7&sourceUrlHash=${hash}`
+    ]){
+        flow.setSearch(query);
+        await assert.rejects(flow.page.requestContext(),error=>error.code==='WORKSPACE_SOURCE_UNAVAILABLE');
+    }
+    assert.equal(flow.calls.filter(item=>Array.isArray(item)&&item[0]==='get').length,0);
+    assert.equal(flow.calls.filter(item=>Array.isArray(item)&&item[0]==='message').length,0);
+});
+
+test('tab-hosted Capture Moment refuses to screenshot an inactive pinned meeting', async () => {
+    const flow=await boundWorkspaceHarness();
+    let screenshots=0;
+    flow.page.currentContext={tabId:7,sessionId:'synthetic-source-session'};
+    flow.page.enterprisePolicy={};
+    flow.page.refreshEnterprisePolicy=async()=>{};
+    flow.page.chrome.tabs.captureVisibleTab=async()=>{screenshots++;return 'data:image/png;base64,synthetic';};
+    vm.runInContext(section('    async function captureMoment()', '    for (const kind of board.MARKER_KINDS)'),flow.page);
+    await assert.rejects(flow.page.captureMoment(),/Return to the source meeting tab/);
+    assert.equal(screenshots,0);
+});
+
+test('tab-hosted Capture Moment checks the source window when workspace is in another window', async () => {
+    const flow=await boundWorkspaceHarness();
+    const queries=[];
+    flow.page.currentContext={tabId:7,sessionId:'synthetic-source-session'};
+    flow.page.enterprisePolicy={};
+    flow.page.refreshEnterprisePolicy=async()=>{};
+    flow.page.chrome.tabs.query=async options=>{
+        queries.push(options);
+        return options.windowId===3 ? [flow.tabs.get(7)] : [{id:99,windowId:4,url:flow.url}];
+    };
+    let screenshotWindow;
+    flow.page.chrome.tabs.captureVisibleTab=async windowId=>{
+        screenshotWindow=windowId;
+        throw new Error('Synthetic screenshot boundary reached');
+    };
+    vm.runInContext(section('    async function captureMoment()', '    for (const kind of board.MARKER_KINDS)'),flow.page);
+    await assert.rejects(flow.page.captureMoment(),/Synthetic screenshot boundary reached/);
+    assert.equal(screenshotWindow,3);
+    assert.equal(queries.length,1);
+    assert.equal(queries[0].windowId,3);
+    assert.equal(queries[0].active,true);
+});
+
+test('a zero source tab ID remains a valid bound context identity', async () => {
+    const flow=await boundWorkspaceHarness({sourceId:0});
+    assert.equal((await flow.page.requestContext()).tabId,0);
+});
+
+test('bound context rejects navigation that occurs while its content-script reply is pending', async () => {
+    const flow=await boundWorkspaceHarness();
+    const send=flow.page.chrome.tabs.sendMessage;
+    flow.page.chrome.tabs.sendMessage=async (...args)=>{
+        const reply=await send(...args);
+        flow.tabs.set(7,{id:7,windowId:3,url:'https://teams.microsoft.com/l/meetup-join/different'});
+        return reply;
+    };
+    await assert.rejects(flow.page.requestContext(),error=>
+        error.code==='WORKSPACE_SOURCE_UNAVAILABLE' && /changed|navigated/.test(error.message));
+});
+
+test('All Settings archive fallback marks an unbound workspace and never follows an active meeting', async () => {
+    const popup=fs.readFileSync(path.join(__dirname,'../teams-captions-saver/popup.js'),'utf8');
+    let click;
+    let opened;
+    const context=vm.createContext({
+        UI_ELEMENTS:{settingsOpenWorkspace:{addEventListener(_event,handler){click=handler;}}},
+        CaptionKeepBrowserCompat:{async openWorkspace(){throw new Error('No meeting source');}},
+        chrome:{runtime:{getURL:name=>`chrome-extension://synthetic/${name}`},
+            tabs:{async create({url}){opened=url;}}},
+        console:{error(){}}
+    });
+    const start=popup.indexOf("    UI_ELEMENTS.settingsOpenWorkspace?.addEventListener(");
+    const end=popup.indexOf('    UI_ELEMENTS.intelligenceTemplateSelect',start);
+    vm.runInContext(popup.slice(start,end),context);
+    await click();
+    assert.equal(opened,'chrome-extension://synthetic/sidepanel.html?workspace=tab&source=none');
+    const flow=await boundWorkspaceHarness();
+    flow.calls.length=0;
+    flow.setActive({id:88,url:'https://meet.google.com/decoy'});
+    flow.setSearch(new URL(opened).search.slice(1));
+    let failure;
+    await assert.rejects(flow.page.requestContext(),error=>{failure=error;return error.code==='WORKSPACE_SOURCE_UNAVAILABLE';});
+    assert.match(flow.page.contextFailureMessage(failure),/no live meeting source.*Saved workspace items remain available/);
+    assert.deepEqual(flow.calls,[]);
+});
+
+test('explicit archive mode rejects conflicting or duplicate binding parameters', async () => {
+    const flow=await boundWorkspaceHarness();
+    flow.calls.length=0;
+    const hash=new URL(flow.url).searchParams.get('sourceUrlHash');
+    for(const query of [
+        'workspace=tab&source=none&source=none',
+        'workspace=tab&source=none&sourceTab=7',
+        `workspace=tab&source=none&sourceUrlHash=${hash}`,
+        'workspace=tab&source=none&extra=1',
+        'workspace=tab&workspace=tab&source=none',
+        'workspace=panel&source=none',
+        'workspace=tab&source=unknown'
+    ]){
+        flow.setSearch(query);
+        await assert.rejects(flow.page.requestContext(),error=>error.code==='WORKSPACE_SOURCE_UNAVAILABLE');
+    }
+    assert.deepEqual(flow.calls,[]);
+});

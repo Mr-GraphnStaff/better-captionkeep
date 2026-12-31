@@ -137,6 +137,7 @@
     }
 
     function contextFailureMessage(error) {
+        if (error?.code === 'WORKSPACE_SOURCE_UNAVAILABLE') return error.message;
         const detail = String(error?.message || '');
         return /No active meeting tab|not a supported meeting surface|Receiving end does not exist|Could not establish connection/i.test(detail)
             ? ''
@@ -260,8 +261,62 @@
         elements.markerSession.value = selectedSessionId;
     }
 
+    function workspaceSourceError(message) {
+        const error = new Error(message);
+        error.code = 'WORKSPACE_SOURCE_UNAVAILABLE';
+        return error;
+    }
+
+    function workspaceSourceBinding() {
+        const query = new URLSearchParams(globalThis.location?.search || '');
+        if (!query.has('workspace')) return null;
+        if (query.has('source')) {
+            if (query.getAll('workspace').length === 1 && query.get('workspace') === 'tab'
+                && query.getAll('source').length === 1 && query.get('source') === 'none'
+                && [...query.keys()].every(key => key === 'workspace' || key === 'source')) {
+                return {unbound:true};
+            }
+            throw workspaceSourceError('This workspace has no valid meeting source. Reopen Live Workspace from the meeting tab.');
+        }
+        const sourceTab = query.get('sourceTab') || '';
+        const sourceUrlHash = query.get('sourceUrlHash') || '';
+        if (query.getAll('workspace').length !== 1 || query.get('workspace') !== 'tab'
+            || query.getAll('sourceTab').length !== 1 || !/^(0|[1-9]\d*)$/.test(sourceTab)
+            || !Number.isSafeInteger(Number(sourceTab))
+            || query.getAll('sourceUrlHash').length !== 1 || !/^[a-f0-9]{64}$/.test(sourceUrlHash)) {
+            throw workspaceSourceError('This workspace has no valid meeting source. Reopen Live Workspace from the meeting tab.');
+        }
+        return {tabId:Number(sourceTab), sourceUrlHash};
+    }
+
     async function activeMeetingTab() {
-        const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+        const binding = workspaceSourceBinding();
+        if (!binding) {
+            const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+            return tab;
+        }
+        if (binding.unbound) {
+            throw workspaceSourceError('This workspace has no live meeting source. Reopen Live Workspace from a meeting tab to connect. Saved workspace items remain available.');
+        }
+        let tab;
+        try {
+            tab = await chrome.tabs.get(binding.tabId);
+        } catch {
+            throw workspaceSourceError('The source meeting tab was closed. Reopen Live Workspace from a meeting tab.');
+        }
+        let supported = false;
+        try {
+            const url = new URL(tab?.url || '');
+            supported = url.protocol === 'https:' && !url.username && !url.password && !url.port
+                && (['teams.microsoft.com', 'teams.cloud.microsoft', 'meet.google.com'].includes(url.hostname)
+                    || (url.hostname === 'app.zoom.us' && url.pathname.startsWith('/wc/')));
+        } catch {
+            // An unavailable or unsupported URL cannot identify the source.
+        }
+        if (tab?.id !== binding.tabId || tab.pendingUrl || !supported
+            || await sha256Hex(tab.url) !== binding.sourceUrlHash) {
+            throw workspaceSourceError('The source meeting tab changed or navigated. Reopen Live Workspace from the meeting you want.');
+        }
         return tab;
     }
 
@@ -271,9 +326,25 @@
 
     async function requestContext() {
         const tab = await activeMeetingTab();
-        if (!tab?.id) throw new Error('No active meeting tab is available.');
-        const response = await chrome.tabs.sendMessage(tab.id, {message: 'get_evidence_context'});
-        if (!response?.providerLabel) throw new Error('This tab is not a supported meeting surface.');
+        if (!Number.isSafeInteger(tab?.id) || tab.id < 0) throw new Error('No active meeting tab is available.');
+        let response;
+        try {
+            response = await chrome.tabs.sendMessage(tab.id, {message: 'get_evidence_context'});
+        } catch (error) {
+            if (workspaceSourceBinding()) {
+                throw workspaceSourceError('The source meeting is unavailable. Reload that meeting or reopen Live Workspace from it.');
+            }
+            throw error;
+        }
+        if (!response?.providerLabel) {
+            if (workspaceSourceBinding()) {
+                throw workspaceSourceError('The source tab is no longer a supported meeting. Reopen Live Workspace from a meeting tab.');
+            }
+            throw new Error('This tab is not a supported meeting surface.');
+        }
+        // Navigation can occur while the content-script reply is in flight.
+        // Recheck the bound source before displaying that reply.
+        if (workspaceSourceBinding()) await activeMeetingTab();
         return {...response, tabId: tab.id};
     }
 
@@ -1396,8 +1467,12 @@
         if (!tab?.id || tab.id !== currentContext?.tabId || !currentContext?.sessionId) {
             throw new Error('Return to the active captured meeting before creating a moment.');
         }
+        const [visible] = await chrome.tabs.query({active: true, windowId: tab.windowId});
+        if (visible?.id !== tab.id || visible?.url !== tab.url || visible?.pendingUrl) {
+            throw new Error('Return to the source meeting tab before creating a moment.');
+        }
         const screenshot = await chrome.tabs.captureVisibleTab(tab.windowId, {format: 'png'});
-        const [after] = await chrome.tabs.query({active: true, currentWindow: true});
+        const [after] = await chrome.tabs.query({active: true, windowId: tab.windowId});
         if (after?.id !== tab.id || after?.url !== tab.url || after?.pendingUrl) {
             throw new Error('The active tab changed or navigated. The moment was discarded.');
         }

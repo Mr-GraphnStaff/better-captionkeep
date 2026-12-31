@@ -1081,7 +1081,7 @@ function setupEventListeners() {
             await CaptionKeepBrowserCompat.openWorkspace();
         } catch (error) {
             console.error('[Better CaptionKeep] Could not open the live workspace:', error);
-            await chrome.tabs.create({url: chrome.runtime.getURL('sidepanel.html')});
+            await chrome.tabs.create({url: chrome.runtime.getURL('sidepanel.html?workspace=tab&source=none')});
         }
     });
     UI_ELEMENTS.intelligenceTemplateSelect?.addEventListener('change', showMeetingTemplate);

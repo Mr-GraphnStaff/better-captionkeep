@@ -1,5 +1,10 @@
 # 6.0.4 maintenance implementation and verification
 
+Final revision: r2. PR review of the first build found that the tab fallback also
+needed an originating-source binding and its own Close behavior. R2 corrects both
+and passes the complete rendered journey described below. The first build and its
+results are retained as historical evidence; use the r2 review build.
+
 December 31, 2026. Recommendation: Development build ready for the named live
 acceptance below. This is not a Store release, a frozen candidate, or full provider
 certification. All 6.0.4 release gates remain false; no 6.0.3 exception is inherited.
@@ -10,11 +15,19 @@ certification. All 6.0.4 release gates remain false; no 6.0.3 exception is inher
 | --- | --- | --- |
 | #218 / Azure 393 | `popup.js::requestMicrosoft365HostAccess` and connection handlers consume explicit worker outcomes; `service_worker.js` serializes permission intent and connection state. Connector authentication generations and queued storage prevent a canceled OAuth/refresh completion restoring credentials. | 50 focused runtime cases independently executed by QA; security source review approved the four runtime files. |
 | #255 / Azure 414 | `graphTranscriptConnector.js::listTranscripts` distinguishes malformed collections from a valid empty response; `popup.js::graphErrorMessage` gives truthful account/meeting guidance without claiming Microsoft is still processing. | Empty, malformed, denied and authentication cases remain distinct in connector and UI tests. |
-| #267 / Azure 452 | `browserCompat.js::openWorkspace` falls back to a separate extension tab when Chromium refuses the panel. The originating tab is preserved; fallback failure remains visible. | Functional API fixtures cover panel success/refusal, options/query failure, missing window/API, and failed tab creation. Actual Edge PWA acceptance is still open. |
+| #267 / Azure 452 | `browserCompat.js::openWorkspace` binds the fallback to its source tab and exact URL fingerprint. `sidepanel.js` revalidates that source before and after context reads. Close verifies/removes its own tab; archive-only fallback never follows an active tab. Capture Moment verifies visibility in the source window. | Independent nonbrowser regressions and complete rendered source/Close/closed-source journeys pass. Actual Edge PWA/provider acceptance is still open. |
 
-Runtime source commit: `a916733`. The reviewed and tested service worker SHA-256 is
+Initial runtime source commit: `a916733`; final r2 integration is recorded in PR #272.
+The reviewed and tested service worker SHA-256 is
 `9b51be346b6c3ca1f0e80ecacbda0992182c2f954637a508a8e52aa80f492134`.
-Follow-up changes affect QA drivers and evidence, not these runtime bytes.
+R2 adds the source-bound workspace flow. Independently reviewed source SHA-256:
+
+```text
+browserCompat.js 2586442ae42d989e1d34517645eff2c055853f139597809fab31fe8cd1ae1d74
+sidepanel.js     d0a4845ce91f5ad4072831627c2f7104a9d526504cd571004eeb054bab5e63e2
+popup.js         9dbd4933e2e956d0d1d1d61644b4f9cf8a08aece6a4e8ac34bb6c0bbb0a19bc4
+```
+
 Extension/package/manifests/Store draft identify 6.0.4 Development. The signed
 Administrator Setup stays pinned to 6.0.3. No permission, host or Graph scope was added.
 
@@ -45,7 +58,14 @@ for `a916733` executed 597 shipping tests: **592 passed, 0 failed, 5 skipped**, 
 metadata, package verification and CodeQL passed. Packages were generated as
 Development evidence; generation does not establish release approval.
 
-Independent QA ran the three runtime suites: **50 passed, 0 failed, 0 skipped**.
+Independent QA ran the initial runtime suites: **50 passed, 0 failed, 0 skipped**.
+For r2, independent QA ran the workspace and Graph permission/connector regressions:
+**75 passed, 0 failed, 0 skipped**, run `3b4cead0f7bc47578c1730ed4d380989`.
+Independent QA also executed the new rendered fallback test: **1 passed, 0 failed,
+0 skipped**, run `62d031d3d57d42db925e377b8f9fbdca`. Its completion receipt records
+four owned descendants at that instant; later browser-process inspection found none
+referencing that run. The receipt is retained. The separate final two-browser run
+`0debad022ecf42d4b4de665c56a16f2d` completed with zero remaining owned processes.
 The administrator contract suite passed 16/16 after replacing a historical fixed
 version assertion with exact package/manifest/metadata parity. The signed installer
 download pin and optional nativeMessaging/disclosure assertions remain checked.
@@ -54,13 +74,22 @@ Windows 10.0.26300 results:
 
 | Browser | Executed evidence | Limit |
 | --- | --- | --- |
-| Chrome 159.0.8154.113 | Final integrated driver: 101/101 rendered and 8/8 native unpacked assertions passed in run `bfde8535cbf04e42a2cf7160a98db3bf`. Actual updated loaded-extension test also passed 1/1 in run `32699e14961f458289cd337a51b1340e`. | No live OAuth, provider meeting or Store upgrade. |
-| Edge 160.0.4443.35 | Final integrated driver: 101/101 rendered and 8/8 native unpacked assertions passed in the same `bfde8535cbf04e42a2cf7160a98db3bf` run. The delivered build also passed 8/8 native checks in run `5c25b29ec32f4dc58d1bc5cdc37b9d1f`. Exact worker hash matches above. | No Edge PWA/provider certification. |
+| Chrome 159.0.8154.113 | R2 final integrated driver: **105/105 rendered and 8/8 native unpacked assertions** passed in run `0debad022ecf42d4b4de665c56a16f2d`. Actual updated loaded-extension test also passed 1/1 in run `32699e14961f458289cd337a51b1340e`. | No live OAuth, provider meeting or Store upgrade. |
+| Edge 160.0.4443.35 | R2 final integrated driver: **105/105 rendered and 8/8 native unpacked assertions** passed in the same `0debad022ecf42d4b4de665c56a16f2d` run. Exact worker and source hashes match above. | No Edge PWA/provider certification. |
 
 Native assertions exercise legacy archive loading, preferences, recovery, source
 deletion, marker replay protection and native tab discard metadata. Rendered fixtures
 exercise five surfaces and theme behavior; screenshots establish bounded layout/focus
 evidence, not comprehensive final contrast or live capture.
+
+The four added r2 rendered checks call the actual compatibility helper under synthetic
+panel refusal, navigate to its generated URL, and exercise the actual workspace DOM
+and handlers. They verify visible originating title/caption while the workspace is
+active, Close removing only that workspace with the source still open, and the live
+view clearing after source closure without following a decoy. These are coupled
+rendered fixtures, not actual Teams content-script or native panel-refusal tests.
+The first build's 101/8-per-browser result in `bfde8535cbf04e42a2cf7160a98db3bf` remains
+historical and did not establish this complete flow.
 
 The initial full Windows run `f3779cecd927460fb356852a01495b31` is retained:
 597 tests, 593 passed and 4 failed. Failures were the historical version assertion,
@@ -84,10 +113,11 @@ regressions passed in run `50e883ec4a4145b295b8a24ad8848411`.
 
 ## Review build and remaining acceptance
 
-The local review build is `Dev/maintenance-6.0.4` in the approved project root.
+The final local review build is `Dev/maintenance-6.0.4-r2` in the approved project root.
 All 116 files were copied with before/after SHA-256 equality and checked against the
-shipping boundary. The sibling `Dev/maintenance-6.0.4-verification.json` contains its
-inventory. Existing Development files and the frozen 6.0.3 distribution were preserved.
+shipping boundary. The sibling `Dev/maintenance-6.0.4-r2-verification.json` contains its
+inventory. The first build, existing Development files and frozen 6.0.3 distribution
+were preserved; the r1 verification file marks it superseded.
 `working/` is excluded from source staging and extension packaging.
 
 Remaining live checks: native permission prompt expiry/retry/cancel, signed-in OAuth,
